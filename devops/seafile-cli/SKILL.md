@@ -1,7 +1,7 @@
 ---
 name: seafile-cli
 description: Manage Seafile cloud storage via CLI and API - sync, download, upload, and share files for personal cloud and data synchronization.
-version: 2.0.0
+version: 2.1.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -283,26 +283,45 @@ SHARE_LINK=$(curl -s -X POST "https://box.nju.edu.cn/api/v2.1/share-links/" \
 echo "Share this: $SHARE_LINK"
 ```
 
-### Workflow 5: Search for files across all libraries
+### Workflow 5: Find files when you don't know the library
 
-When you don't know which library contains a file, use the search API first.
+When you don't know which library contains a file, use the search API first, then browse.
 
 ```bash
-# 1. Search for keyword
-RESULTS=$(curl -s "https://box.nju.edu.cn/api2/search/?q=<keyword>" \
+# 1. Search for keyword (use Chinese for Chinese filenames)
+RESULTS=$(curl -s "https://box.nju.edu.cn/api2/search/?q=专利" \
   -H "Authorization: Token <token>")
 
-# 2. Parse results to see matches
-echo "$RESULTS" | jq '.results[] | {repo_name, fullpath, name, last_modified}'
+# 2. Check results count and details
+echo "$RESULTS" | jq '{total: .total, has_more: .has_more}'
+echo "$RESULTS" | jq '.results[] | {repo_name, fullpath, name, is_dir, last_modified}'
 
-# 3. Extract repo_id and path for first match
+# 3. Extract repo_id and path from first match
 REPO_ID=$(echo "$RESULTS" | jq -r '.results[0].repo_id')
 FILE_PATH=$(echo "$RESULTS" | jq -r '.results[0].fullpath')
 
-# 4. Browse that directory to see context
-curl -s "https://box.nju.edu.cn/api2/repos/$REPO_ID/dir/?p=$(dirname "$FILE_PATH")" \
-  -H "Authorization: Token <token>" | jq
+# 4. Browse that directory for more context
+curl -s "https://box.nju.edu.cn/api2/repos/$REPO_ID/dir/?p=$(dirname \"$FILE_PATH\")" \
+  -H "Authorization: Token <token>" | jq '.[] | {name, type, size}'
 ```
+
+**Real example: finding patent documents**
+```bash
+# Search for "专利" returns:
+# - repo_id: b125a00c-d674-4093-b910-7838ff27654e
+# - fullpath: /Academic/VisionLab/AI拍照助手/专利/
+# - repo_name: Sync
+
+# Then browse that directory to see all patent files:
+curl -s "https://box.nju.edu.cn/api2/repos/b125a00c-d674-4093-b910-7838ff27654e/dir/?p=/Academic/VisionLab/AI拍照助手/专利" \
+  -H "Authorization: Token <token>" | jq '.[] | {name, type, size}'
+```
+
+**Tips:**
+- Search returns `repo_id` — use it directly without listing all libraries
+- Use `is_dir: true` results to find containing folders
+- Chinese keywords work better for Chinese filenames (`专利` vs `patent`)
+- Combine multiple keyword searches if first attempt yields no results
 
 ---
 
